@@ -1,11 +1,13 @@
 # Dictionary Cleaner
 
-A Python tool for removing duplicate lines from wordlist files. Supports processing multiple files in a single run with a progress bar.
+Remove duplicate lines from one or more wordlists, in place. Works on huge
+files because uniqueness is tracked in a temporary SQLite database instead of
+being capped by RAM (or, as in the previous version, reset every 10,000 words).
 
 ## Requirements
 
-- Python 3
-- tqdm
+- Python 3.9+
+- `tqdm` (optional, only for the progress bar)
 
 ## Installation
 
@@ -18,22 +20,38 @@ pip3 install -r requirements.txt
 ## Usage
 
 ```bash
-python3 cleaner.py <file1> <file2> <file3>...
+python3 cleaner.py <file1> [file2 ...]
 ```
 
-### Example
+Options:
+
+| Flag | Description |
+| --- | --- |
+| `--keep-empty` | Keep blank lines (they are still deduplicated) |
+| `--no-progress` | Disable the progress bar |
+| `--db-dir DIR` | Put the temporary SQLite scratch database on another disk |
+
+Example:
 
 ```bash
-python3 cleaner.py wordlist1.txt wordlist2.txt
+python3 cleaner.py rockyou.txt custom-wordlist.txt
 ```
 
-Each specified file will be processed in place -- duplicates are removed and the original file is replaced.
+Each file is deduplicated independently and replaced atomically. The original
+file mode is preserved.
 
 ## How It Works
 
-1. Reads each wordlist line by line.
-2. Tracks unique entries and writes only the first occurrence of each line.
-3. Replaces the original file with the deduplicated version.
+1. Streams the wordlist line by line.
+2. Inserts each line into a temporary SQLite table with a `PRIMARY KEY`, which
+   ignores duplicates across the **whole file**, not just the current batch.
+3. Writes the first occurrence to a sibling temp file as it goes.
+4. Calls `os.replace()` to swap the clean file into place only after the full
+   pass succeeds. A crash leaves the original untouched.
+
+Space needed: roughly 2–3× the wordlist size while running (output file plus
+SQLite database). Use `--db-dir` to place the scratch database on a roomier
+disk.
 
 ## License
 
